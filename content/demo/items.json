@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "demo-quran-01",
+      "kind": "quran",
+      "arabic": "هَٰذَا نَصٌّ عَرَبِيٌّ تَجْرِيبِيٌّ قَصِيرٌ لِفَحْصِ التَّنْسِيقِ وَالتَّشْكِيلِ",
+      "english": "Demo verse 1, short placeholder text for layout testing.",
+      "reference": "DEMO",
+      "source": "demo-source-1",
+      "demo": true
+    },
+    {
+      "id": "demo-quran-02",
+      "kind": "quran",
+      "arabic": "هَٰذَا نَصٌّ عَرَبِيٌّ تَجْرِيبِيٌّ طَوِيلٌ يُسْتَخْدَمُ لِاخْتِبَارِ الْتِفَافِ السُّطُورِ وَمُوَازَنَةِ الْعَرْضِ وَالتَّحَقُّقِ مِنْ حَجْمِ الْخَطِّ التَّلْقَائِيِّ عَلَى الشَّاشَاتِ الْمُخْتَلِفَةِ",
+      "english": "Demo verse 2, long placeholder text for layout testing across wide, standard, and portrait monitors so line wrapping, line balancing, and automatic font scaling are thoroughly exercised before real content arrives.",
+      "reference": "DEMO",
+      "source": "demo-source-1",
+      "demo": true
+    },
+    {
+      "id": "demo-hadith-01",
+      "kind": "hadith",
+      "arabic": "مِثَالُ نَصٍّ تَجْرِيبِيٍّ قَصِيرٍ لِاخْتِبَارِ الشَّكْلِ وَالمُحَاذَاةِ",
+      "english": "Demo hadith 1, short placeholder text for layout testing.",
+      "reference": "DEMO",
+      "source": "demo-source-2",
+      "demo": true
+    },
+    {
+      "id": "demo-hadith-02",
+      "kind": "hadith",
+      "arabic": "مِثَالُ نَصٍّ تَجْرِيبِيٍّ طَوِيلٍ يَشْمَلُ عِدَّةَ كَلِمَاتٍ وَحَرَكَاتٍ مُتَنَوِّعَةٍ لِقِيَاسِ ارْتِفَاعِ الكُتْلَةِ النَّصِّيَّةِ وَالتَّأَكُّدِ مِنْ عَدَمِ قَصِّ الْحُرُوفِ أَوْ تَدَاخُلِ التَّشْكِيلِ",
+      "english": "Demo hadith 2, long placeholder text for layout testing with multiple clauses to verify centered multi-line wrapping, safe-area padding, and backdrop sizing across resolutions.",
+      "reference": "DEMO",
+      "source": "demo-source-2",
+      "demo": true
+    },
+    {
+      "id": "demo-dua-01",
+      "kind": "dua",
+      "arabic": "نَصُّ عَرْضٍ تَجْرِيبِيٌّ قَصِيرٌ لِفَحْصِ الْوُضُوحِ وَالتَّبَايُنِ",
+      "english": "Demo dua 1, short placeholder text for layout testing.",
+      "reference": "DEMO",
+      "source": "demo-source-2",
+      "demo": true
+    },
+    {
+      "id": "demo-dua-02",
+      "kind": "dua",
+      "arabic": "نَصُّ عَرْضٍ تَجْرِيبِيٌّ طَوِيلٌ يُحَاكِي الْجُمَلَ الْمُمْتَدَّةَ ذَاتَ السُّطُورِ الْمُتَعَدِّدَةِ لِلتَّأَكُّدِ مِنْ ثَبَاتِ التَّوْسِيطِ الرَّأْسِيِّ وَالأُفُقِيِّ وَسَلَامَةِ الرَّبْطِ بَيْنَ الْحُرُوفِ الْعَرَبِيَّةِ",
+      "english": "Demo dua 2, long placeholder text for layout testing designed to trigger balanced multi-line layout and verify contrast readability over both dark and light synthetic demo backgrounds.",
+      "reference": "DEMO",
+      "source": "demo-source-2",
+      "demo": true
+    }
+  ],
+  "sources": [
+    {
+      "key": "demo-source-1",
+      "text": "Demo placeholder dataset (not real scripture; for development and layout verification only)."
+    },
+    {
+      "key": "demo-source-2",
+      "text": "VerseWall synthetic demo filler text (replaced by owner dataset in release builds)."
+    }
+  ]
+}

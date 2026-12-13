@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BackgroundUpdateInputSchema,
+  OverrideSetInputSchema,
+  SettingsPatchSchema,
+  TextStyleSchema,
+  VerseAddInputSchema,
+} from '../src/shared/ipc';
+import {
+  getMonitorOverride,
+  insertUserVerse,
+  openDatabase,
+  updateUserVerse,
+  upsertMonitorOverride,
+} from '../src/main/db';
+
+describe('IPC Zod schema validation and CRUD helpers', () => {
+  it('validates TextStyle and SettingsPatch bounds', () => {
+    expect(
+      TextStyleSchema.safeParse({
+        arabicColor: '#FFFFFF',
+        englishColor: '#F2F2F2',
+        referenceColor: '#ABCDEF',
+        backdropStrength: 0.45,
+        fontScale: 1.0,
+        showTranslatorCredit: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      TextStyleSchema.safeParse({
+        arabicColor: 'white',
+        englishColor: '#F2F2F2',
+        referenceColor: '#F2F2F2',
+        backdropStrength: 0.45,
+        fontScale: 1,
+        showTranslatorCredit: true,
+      }).success,
+    ).toBe(false);
+
+    expect(SettingsPatchSchema.safeParse({ intervalMinutes: 4 }).success).toBe(false);
+    expect(SettingsPatchSchema.safeParse({ intervalMinutes: 5 }).success).toBe(true);
+    expect(SettingsPatchSchema.safeParse({ enabledKinds: [] }).success).toBe(false);
+    expect(SettingsPatchSchema.safeParse({ style: { backdropStrength: 0.9 } }).success).toBe(false);
+  });
+
+  it('validates verse, background focal point, and monitor override schemas', () => {
+    expect(
+      VerseAddInputSchema.safeParse({
+        arabic: 'Primary text',
+        english: 'Translation',
+        reference: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      VerseAddInputSchema.safeParse({ arabic: '', english: 'Translation', reference: null })
+        .success,
+    ).toBe(false);
+    expect(
+      VerseAddInputSchema.safeParse({ arabic: '   ', english: '', reference: null }).success,
+    ).toBe(false);
+    expect(VerseAddInputSchema.safeParse({ arabic: 'Primary text', reference: null }).success).toBe(
+      true,
+    );
+
+    expect(BackgroundUpdateInputSchema.safeParse({ id: 'bg-1', focalX: 1.2 }).success).toBe(false);
+    expect(
+      BackgroundUpdateInputSchema.safeParse({ id: 'bg-1', focalX: 0.25, focalY: 0.75 }).success,
+    ).toBe(true);
+    expect(BackgroundUpdateInputSchema.safeParse({ id: 'bg-1', zoom: 2 }).success).toBe(true);
+    expect(BackgroundUpdateInputSchema.safeParse({ id: 'bg-1', zoom: 4 }).success).toBe(false);
+
+    expect(
+      OverrideSetInputSchema.safeParse({
+        monitorId: 'mon-1',
+        backgroundMode: 'pinned',
+        pinnedBackgroundId: 'bg-1',
+        pool: [],
+        textStyle: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('persists user verses and monitor overrides in SQLite', () => {
+    const db = openDatabase(':memory:');
+    const created = insertUserVerse(db, {
+      id: 'u:test-1',
+      arabic: null,
+      english: 'Initial text',
+      reference: 'Note',
+    });
+    expect(created.kind).toBe('user');
+    expect(created.builtin).toBe(false);
+
+    const updated = updateUserVerse(db, 'u:test-1', { english: 'Updated text' });
+    expect(updated.english).toBe('Updated text');
+
+    upsertMonitorOverride(db, {
+      monitorId: 'MON-A',
+      backgroundMode: 'pool',
+      pinnedBackgroundId: null,
+      pool: ['demo-bg-dark', 'demo-bg-light'],
+      textStyle: null,
+    });
+    const ov = getMonitorOverride(db, 'MON-A');
+    expect(ov?.backgroundMode).toBe('pool');
+    expect(ov?.pool).toEqual(['demo-bg-dark', 'demo-bg-light']);
+
+    db.close();
+  });
+});

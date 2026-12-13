@@ -1,0 +1,96 @@
+{
+  "name": "versewall",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VerseWall - Desktop verse wallpaper tray app for Windows 10 and 11",
+  "author": "VerseWall",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "package:appx": "tsx scripts/package-appx.ts",
+    "build:helper": "powershell -NoProfile -ExecutionPolicy Bypass -File native/wallpaper-helper/build.ps1",
+    "rebuild:native": "electron-rebuild -f -w better-sqlite3",
+    "content:demo-assets": "tsx scripts/make-demo-assets.ts",
+    "content:release-backgrounds": "tsx scripts/make-release-backgrounds.ts",
+    "content:validate": "tsx scripts/content-validate.ts",
+    "content:build": "tsx scripts/content-build.ts",
+    "render:matrix": "tsx scripts/render-matrix.ts",
+    "test:golden": "tsx scripts/render-matrix.ts --golden",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2",
+    "vite": "^8.4.2"
+  },
+  "build": {
+    "appId": "com.versewall.app",
+    "productName": "VerseWall",
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "packaging"
+    },
+    "files": [
+      "out/**/*",
+      "resources/**/*",
+      "assets/fonts/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "native/wallpaper-helper/bin/wallpaper-helper.exe",
+        "to": "wallpaper-helper.exe"
+      },
+      {
+        "from": "packaging/icon.png",
+        "to": "icon.png"
+      }
+    ],
+    "win": {
+      "target": [
+        "appx"
+      ],
+      "icon": "packaging/icon.ico"
+    },
+    "appx": {
+      "applicationId": "VerseWall",
+      "identityName": "BilalAhmad.VerseWall",
+      "publisher": "CN=F30B7D88-7892-4FBA-B58A-51D4229F99C3",
+      "publisherDisplayName": "Bilal Ahmad",
+      "displayName": "VerseWall",
+      "minVersion": "10.0.17763.0",
+      "customManifestPath": "packaging/appxmanifest.xml"
+    }
+  }
+}
