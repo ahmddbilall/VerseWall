@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "verse-01",
+      "kind": "quran",
+      "arabic": "لَا يُكَلِّفُ ٱللَّهُ نَفْسًا إِلَّا وُسْعَهَا",
+      "english": "Allah does not burden any soul beyond what it can bear.",
+      "reference": "Al-Baqarah 2:286 (excerpt)",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "verse-02",
+      "kind": "quran",
+      "arabic": "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا  إِنَّ مَعَ ٱلْعُسْرِ يُسْرًا",
+      "english": "Indeed, with hardship comes ease. Indeed, with hardship comes ease.",
+      "reference": "Ash-Sharh 94:5-6",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "verse-03",
+      "kind": "quran",
+      "arabic": "أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ",
+      "english": "Truly, it is in the remembrance of Allah that hearts find rest.",
+      "reference": "Ar-Ra'd 13:28 (excerpt)",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "verse-04",
+      "kind": "quran",
+      "arabic": "وَمَن يَتَوَكَّلْ عَلَى ٱللَّهِ فَهُوَ حَسْبُهُۥٓ",
+      "english": "Whoever relies on Allah, He is enough for them.",
+      "reference": "At-Talaq 65:3 (excerpt)",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "verse-05",
+      "kind": "quran",
+      "arabic": "فَٱذْكُرُونِىٓ أَذْكُرْكُمْ وَٱشْكُرُوا۟ لِى وَلَا تَكْفُرُونِ",
+      "english": "So remember Me, and I will remember you. Be grateful to Me, and do not be ungrateful.",
+      "reference": "Al-Baqarah 2:152",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "verse-06",
+      "kind": "quran",
+      "arabic": "لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ",
+      "english": "If you are grateful, I will surely give you more.",
+      "reference": "Ibrahim 14:7 (excerpt)",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "verse-07",
+      "kind": "quran",
+      "arabic": "يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟ ٱسْتَعِينُوا۟ بِٱلصَّبْرِ وَٱلصَّلَوٰةِ ۚ إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ",
+      "english": "O you who believe, seek help through patience and prayer. Indeed, Allah is with the patient.",
+      "reference": "Al-Baqarah 2:153",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "verse-08",
+      "kind": "quran",
+      "arabic": "وَقَالَ رَبُّكُمُ ٱدْعُونِىٓ أَسْتَجِبْ لَكُمْ",
+      "english": "And your Lord says: \"Call upon Me, and I will respond to you.\"",
+      "reference": "Ghafir 40:60 (excerpt)",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "verse-09",
+      "kind": "quran",
+      "arabic": "وَإِذَا سَأَلَكَ عِبَادِى عَنِّى فَإِنِّى قَرِيبٌ ۖ أُجِيبُ دَعْوَةَ ٱلدَّاعِ إِذَا دَعَانِ",
+      "english": "When My servants ask you about Me, I am near. I answer the call of the caller when they call on Me.",
+      "reference": "Al-Baqarah 2:186 (excerpt)",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "verse-10",
+      "kind": "quran",
+      "arabic": "قُلْ يَٰعِبَادِىَ ٱلَّذِينَ أَسْرَفُوا۟ عَلَىٰٓ أَنفُسِهِمْ لَا تَقْنَطُوا۟ مِن رَّحْمَةِ ٱللَّهِ ۚ إِنَّ ٱللَّهَ يَغْفِرُ ٱلذُّنُوبَ جَمِيعًا ۚ إِنَّهُۥ هُوَ ٱلْغَفُورُ ٱلرَّحِيمُ",
+      "english": "Say: \"O My servants who have transgressed against themselves, do not despair of Allah's mercy. Indeed, Allah forgives all sins. He is truly the Forgiving, the Merciful.\"",
+      "reference": "Az-Zumar 39:53",
+      "source": "quran-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-01",
+      "kind": "hadith",
+      "arabic": "إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى",
+      "english": "Actions are judged by intentions, and each person will have what they intended.",
+      "reference": "Sahih al-Bukhari 1; Sahih Muslim 1907",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-02",
+      "kind": "hadith",
+      "arabic": "لَا يُؤْمِنُ أَحَدُكُمْ حَتَّى يُحِبَّ لِأَخِيهِ مَا يُحِبُّ لِنَفْسِهِ",
+      "english": "None of you truly believes until he loves for his brother what he loves for himself.",
+      "reference": "Sahih al-Bukhari 13; Sahih Muslim 45",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-03",
+      "kind": "hadith",
+      "arabic": "مَنْ كَانَ يُؤْمِنُ بِاللَّهِ وَالْيَوْمِ الْآخِرِ فَلْيَقُلْ خَيْرًا أَوْ لِيَصْمُتْ",
+      "english": "Whoever believes in Allah and the Last Day should speak good or remain silent.",
+      "reference": "Sahih al-Bukhari 6018; Sahih Muslim 47",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-04",
+      "kind": "hadith",
+      "arabic": "وَاتَّقِ اللَّهَ حَيْثُمَا كُنْتَ، وَأَتْبِعِ السَّيِّئَةَ الْحَسَنَةَ تَمْحُهَا، وَخَالِقِ النَّاسَ بِخُلُقٍ حَسَنٍ",
+      "english": "Fear Allah wherever you are, follow a bad deed with a good one and it will erase it, and treat people with good character.",
+      "reference": "Jami' at-Tirmidhi 1987 (Hasan)",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-05",
+      "kind": "hadith",
+      "arabic": "وَمَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ",
+      "english": "Whoever travels a path seeking knowledge, Allah makes easy for him a path to Paradise.",
+      "reference": "Sahih Muslim 2699",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-06",
+      "kind": "hadith",
+      "arabic": "لَيْسَ الشَّدِيدُ بِالصُّرَعَةِ، إِنَّمَا الشَّدِيدُ الَّذِي يَمْلِكُ نَفْسَهُ عِنْدَ الْغَضَبِ",
+      "english": "The strong person is not the one who overpowers others, but the one who controls himself when angry.",
+      "reference": "Sahih al-Bukhari 6114; Sahih Muslim 2609",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-07",
+      "kind": "hadith",
+      "arabic": "تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ لَكَ صَدَقَةٌ",
+      "english": "Your smile in the face of your brother is charity.",
+      "reference": "Jami' at-Tirmidhi 1956 (Hasan Sahih)",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-08",
+      "kind": "hadith",
+      "arabic": "نِعْمَتَانِ مَغْبُونٌ فِيهِمَا كَثِيرٌ مِنَ النَّاسِ: الصِّحَّةُ وَالْفَرَاغُ",
+      "english": "There are two blessings that many people lose out on: health and free time.",
+      "reference": "Sahih al-Bukhari 6412",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-09",
+      "kind": "hadith",
+      "arabic": "خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ",
+      "english": "The best among you are those who learn the Quran and teach it.",
+      "reference": "Sahih al-Bukhari 5027",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "hadith-10",
+      "kind": "hadith",
+      "arabic": "كَلِمَتَانِ خَفِيفَتَانِ عَلَى اللِّسَانِ، ثَقِيلَتَانِ فِي الْمِيزَانِ، حَبِيبَتَانِ إِلَى الرَّحْمَنِ: سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
+      "english": "Two phrases are light on the tongue, heavy on the scale, and beloved to the Most Merciful: \"Glory and praise be to Allah; glory be to Allah the Magnificent.\"",
+      "reference": "Sahih al-Bukhari 6406; Sahih Muslim 2694",
+      "source": "hadith-source",
+      "demo": false
+    },
+    {
+      "id": "dua-01",
+      "kind": "dua",
+      "arabic": "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ",
+      "english": "Our Lord, give us good in this world and good in the Hereafter, and protect us from the punishment of the Fire.",
+      "reference": "Al-Baqarah 2:201",
+      "source": "dua-source",
+      "demo": false
+    },
+    {
+      "id": "dua-02",
+      "kind": "dua",
+      "arabic": "وَقُل رَّبِّ زِدْنِي عِلْمًا",
+      "english": "And say: \"My Lord, increase me in knowledge.\"",
+      "reference": "Ta-Ha 20:114 (excerpt)",
+      "source": "dua-source",
+      "demo": false
+    },
+    {
+      "id": "dua-03",
+      "kind": "dua",
+      "arabic": "رَبِّ اشْرَحْ لِي صَدْرِي  وَيَسِّرْ لِي أَمْرِي  وَاحْلُلْ عُقْدَةً مِّن لِّسَانِي  يَفْقَهُوا قَوْلِي",
+      "english": "My Lord, expand my chest for me, ease my task for me, and untie the knot in my tongue so that they may understand my speech.",
+      "reference": "Ta-Ha 20:25-28",
+      "source": "dua-source",
+      "demo": false
+    },
+    {
+      "id": "dua-04",
+      "kind": "dua",
+      "arabic": "رَبَّنَا هَبْ لَنَا مِنْ أَزْوَاجِنَا وَذُرِّيَّاتِنَا قُرَّةَ أَعْيُنٍ وَاجْعَلْنَا لِلْمُتَّقِينَ إِمَامًا",
+      "english": "Our Lord, grant us from our spouses and offspring comfort to our eyes, and make us leaders for the righteous.",
+      "reference": "Al-Furqan 25:74",
+      "source": "dua-source",
+      "demo": false
+    },
+    {
+      "id": "dua-05",
+      "kind": "dua",
+      "arabic": "رَبَّنَا لَا تُؤَاخِذْنَا إِن نَّسِينَا أَوْ أَخْطَأْنَا",
+      "english": "Our Lord, do not hold us accountable if we forget or make mistakes.",
+      "reference": "Al-Baqarah 2:286 (excerpt)",
+      "source": "dua-source",
+      "demo": false
+    },
+    {
+      "id": "dua-06",
+      "kind": "dua",
+      "arabic": "رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِن لَّدُنكَ رَحْمَةً ۚ إِنَّكَ أَنتَ الْوَهَّابُ",
+      "english": "Our Lord, do not let our hearts deviate after You have guided us, and grant us mercy from Yourself. Indeed, You are the Bestower.",
+      "reference": "Ali 'Imran 3:8",
+      "source": "dua-source",
+      "demo": false
+    },
+    {
+      "id": "dua-07",
+      "kind": "dua",
+      "arabic": "لَّا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ",
+      "english": "There is no god but You. Glory be to You! Indeed, I have been among the wrongdoers.",
+      "reference": "Al-Anbiya 21:87 (excerpt, the dua of Prophet Yunus ﷺ)",
+      "source": "dua-source",
+      "demo": false
+    },
+    {
+      "id": "dua-08",
+      "kind": "dua",
+      "arabic": "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي",
+      "english": "O Allah, You are Pardoning and love to pardon, so pardon me.",
+      "reference": "Jami' at-Tirmidhi 3513 (Sahih); Sunan Ibn Majah 3850 (dua for Laylat al-Qadr)",
+      "source": "dua-source",
+      "demo": false
+    },
+    {
+      "id": "dua-09",
+      "kind": "dua",
+      "arabic": "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ",
+      "english": "O Turner of hearts, make my heart firm upon Your religion.",
+      "reference": "Jami' at-Tirmidhi 2140 (Hasan)",
+      "source": "dua-source",
+      "demo": false
+    },
+    {
+      "id": "dua-10",
+      "kind": "dua",
+      "arabic": "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ، وَالْعَجْزِ وَالْكَسَلِ، وَالْبُخْلِ وَالْجُبْنِ، وَضَلَعِ الدَّيْنِ وَغَلَبَةِ الرِّجَالِ",
+      "english": "O Allah, I seek refuge in You from worry and grief, from weakness and laziness, from miserliness and cowardice, and from being overwhelmed by debt and overpowered by men.",
+      "reference": "Sahih al-Bukhari 6369",
+      "source": "dua-source",
+      "demo": false
+    }
+  ],
+  "sources": [
+    {
+      "key": "quran-source",
+      "text": "Quranic verses and English translations curated for VerseWall."
+    },
+    {
+      "key": "hadith-source",
+      "text": "Hadith selections and English translations curated for VerseWall."
+    },
+    {
+      "key": "dua-source",
+      "text": "Quranic and prophetic supplications (duas) curated for VerseWall."
+    }
+  ]
+}

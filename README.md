@@ -37,19 +37,17 @@ npm run build
 
 ## Build a Microsoft Store package
 
-The Store package identity is configured in `package.json` under `build.appx` and matches the VerseWall product reserved in Partner Center. The release builder uses `CONTENT_SET=release` by default and requires the privately maintained `content/release/` dataset.
+The Store package identity is configured in `package.json` under `build.appx` and matches the VerseWall product reserved in Partner Center. The release builder uses the checked-in `content/release/` dataset by default. It includes 10 Quran items, 10 hadith, 10 duas, and 10 built-in background images. The smaller `content/demo/` set is only for development and layout testing.
 
 ```powershell
 npm run build:helper
-$env:CONTENT_SET = 'release'
 npm run package:appx
-Remove-Item Env:CONTENT_SET
 Get-ChildItem .\dist\*.appx
 ```
 
 Upload the generated AppX package from `dist` to the product's **Packages** page in Partner Center. For Store distribution, Microsoft signs the accepted package. Test the packaged app on Windows before submitting it for certification.
 
-The release dataset is intentionally excluded from this public repository. To make a release build, provide the owner-authorized `content/release/` files locally and validate them first:
+To validate the production dataset before packaging:
 
 ```powershell
 $env:CONTENT_SET = 'release'

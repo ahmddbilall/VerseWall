@@ -3,7 +3,6 @@ out/
 dist/
 resources/
 content/demo/images/
-content/release/
 native/wallpaper-helper/bin/
 test-results/
 playwright-report/
