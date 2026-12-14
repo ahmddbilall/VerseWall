@@ -40,10 +40,11 @@ npm run build
 The Store package identity is configured in `package.json` under `build.appx` and matches the VerseWall product reserved in Partner Center. The release builder uses the checked-in `content/release/` dataset by default. It includes 10 Quran items, 10 hadith, 10 duas, and 10 built-in background images. The smaller `content/demo/` set is only for development and layout testing.
 
 ```powershell
-npm run build:helper
 npm run package:appx
 Get-ChildItem .\dist\*.appx
 ```
+
+`npm run package:appx` builds the native wallpaper helper automatically. It requires the Visual Studio C++ x64 build tools and Windows SDK listed above.
 
 Upload the generated AppX package from `dist` to the product's **Packages** page in Partner Center. For Store distribution, Microsoft signs the accepted package. Test the packaged app on Windows before submitting it for certification.
 

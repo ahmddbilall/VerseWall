@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, powerMonitor, screen, session } from 'electron';
+import { app, BrowserWindow, dialog, Menu, powerMonitor, screen, session } from 'electron';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -19,6 +19,16 @@ let scheduler: WallpaperScheduler | null = null;
 let tray: TrayController | null = null;
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
+
+function showStartupError(err: unknown): void {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error('VerseWall failed to start', err);
+  dialog.showErrorBox(
+    'VerseWall could not start',
+    `${message}\n\nCheck that the application is fully installed and try reinstalling it if a bundled file is missing.`,
+  );
+  app.quit();
+}
 
 function resolveResourcesDir(): string {
   const candidates = [
@@ -95,9 +105,9 @@ function createOrShowSettingsWindow(): BrowserWindow {
   });
 
   if (process.env['ELECTRON_RENDERER_URL']) {
-    void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
+    void win.loadURL(process.env['ELECTRON_RENDERER_URL']).catch(showStartupError);
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'));
+    void win.loadFile(join(__dirname, '../renderer/index.html')).catch(showStartupError);
   }
 
   mainWindow = win;
@@ -112,7 +122,7 @@ if (!gotSingleInstanceLock) {
     createOrShowSettingsWindow();
   });
 
-  void app.whenReady().then(async () => {
+  const appReady = app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     // Safety net: block all outbound network requests at runtime.
     session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
@@ -236,6 +246,7 @@ if (!gotSingleInstanceLock) {
       await activeScheduler.start();
     }
   });
+  void appReady.catch(showStartupError);
 }
 
 app.on('before-quit', () => {

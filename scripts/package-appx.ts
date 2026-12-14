@@ -22,6 +22,20 @@ function main(): void {
   const repoRoot = process.cwd();
   const contentSet = process.env['CONTENT_SET'] || 'release';
   const env: NodeJS.ProcessEnv = { ...process.env, CONTENT_SET: contentSet };
+  const requiredFiles = [
+    resolve(repoRoot, 'native', 'wallpaper-helper', 'bin', 'wallpaper-helper.exe'),
+    resolve(repoRoot, 'packaging', 'icon.ico'),
+    resolve(repoRoot, 'packaging', 'icon.png'),
+    resolve(repoRoot, 'assets', 'fonts', 'AmiriQuran-Regular.ttf'),
+    resolve(repoRoot, 'assets', 'fonts', 'PlusJakartaSans-Variable.ttf'),
+    resolve(repoRoot, 'assets', 'fonts', 'ScheherazadeNew-Regular.ttf'),
+  ];
+  const missingFiles = requiredFiles.filter((file) => !existsSync(file));
+  if (missingFiles.length > 0) {
+    throw new Error(
+      `Missing required AppX build files:\n${missingFiles.map((file) => `  - ${file}`).join('\n')}\nRun npm run build:helper and restore the missing assets before packaging.`,
+    );
+  }
 
   const kitPath = findLatestWindowsKitBin();
   if (kitPath) {

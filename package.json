@@ -1,6 +1,6 @@
 {
   "name": "versewall",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "VerseWall - Desktop verse wallpaper tray app for Windows 10 and 11",
   "author": "VerseWall",
@@ -9,6 +9,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
+    "prepackage:appx": "npm run build:helper",
     "package:appx": "tsx scripts/package-appx.ts",
     "build:helper": "powershell -NoProfile -ExecutionPolicy Bypass -File native/wallpaper-helper/build.ps1",
     "rebuild:native": "electron-rebuild -f -w better-sqlite3",
