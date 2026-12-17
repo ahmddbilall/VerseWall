@@ -18,12 +18,17 @@ export interface MonitorInfo {
   wallpaper?: string;
 }
 
+export type BackgroundAssignment = 'same' | 'different';
+export type VerseAssignment = 'same' | 'different';
+
 export interface AppSettings {
   intervalMinutes: number; // default 30, minimum 5
   enabledKinds: ItemKind[];
   style: TextStyle;
   paused: boolean;
   applyToLockScreen: boolean;
+  backgroundAssignment: BackgroundAssignment; // default 'same'
+  verseAssignment: VerseAssignment; // default 'same'
   startWithWindows: boolean; // default true
   nextChangeAt: number; // epoch ms
   originalWallpapers: Record<string, string>;
@@ -59,12 +64,16 @@ export interface BackgroundRow {
 }
 
 export type BackgroundMode = 'inherit' | 'pinned' | 'pool';
+export type VerseMode = 'inherit' | 'pinned' | 'pool';
 
 export interface MonitorOverrideRow {
   monitorId: string;
   backgroundMode: BackgroundMode;
   pinnedBackgroundId: string | null;
   pool: string[];
+  verseMode: VerseMode;
+  pinnedVerseId: string | null;
+  versePool: string[];
   textStyle: TextStyle | null;
 }
 
@@ -83,6 +92,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   style: DEFAULT_TEXT_STYLE,
   paused: false,
   applyToLockScreen: false,
+  backgroundAssignment: 'same',
+  verseAssignment: 'same',
   startWithWindows: true,
   nextChangeAt: 0,
   originalWallpapers: {},

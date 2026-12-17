@@ -8,7 +8,8 @@ import {
   openDatabase,
   seedFromContentBundle,
 } from './db';
-import { NativeWallpaperHelper, resolveHelperExePath } from './helperClient';
+import { FakeWallpaperHelper, parseFakeMonitors } from './fakeHelper';
+import { NativeWallpaperHelper, resolveHelperExePath, type WallpaperHelper } from './helperClient';
 import { registerIpcHandlers } from './ipc';
 import { RenderHost } from './renderHost';
 import { WallpaperScheduler } from './scheduler';
@@ -28,6 +29,13 @@ function showStartupError(err: unknown): void {
     `${message}\n\nCheck that the application is fully installed and try reinstalling it if a bundled file is missing.`,
   );
   app.quit();
+}
+
+/** Fire-and-forget helper: logs instead of producing an unhandled rejection. */
+function logBackgroundFailure(label: string, task: Promise<unknown>): void {
+  task.catch((err: unknown) => {
+    console.error(`${label} failed`, err);
+  });
 }
 
 function resolveResourcesDir(): string {
@@ -147,17 +155,24 @@ if (!gotSingleInstanceLock) {
     const bundle = loadContentBundleFromFile(join(resourcesDir, 'content.json'));
     seedFromContentBundle(database, bundle);
 
-    const helperExe = resolveHelperExePath({
-      isPackaged: app.isPackaged,
-      appPath: app.getAppPath(),
-      resourcesPath: process.resourcesPath,
-    });
     const renderedDir = resolve(userDataDir, 'rendered');
     const originalDir = resolve(userDataDir, 'original');
-    const helper = new NativeWallpaperHelper({
-      exePath: helperExe,
-      allowedDirs: [renderedDir, originalDir],
-    });
+    // Development and tests only: simulated screens that never touch Windows wallpapers.
+    const fakeMonitorsJson = process.env['VERSEWALL_FAKE_MONITORS'];
+    let helper: WallpaperHelper;
+    if (!app.isPackaged && fakeMonitorsJson) {
+      helper = new FakeWallpaperHelper(parseFakeMonitors(fakeMonitorsJson));
+    } else {
+      const helperExe = resolveHelperExePath({
+        isPackaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+      });
+      helper = new NativeWallpaperHelper({
+        exePath: helperExe,
+        allowedDirs: [renderedDir, originalDir],
+      });
+    }
 
     const renderer = new RenderHost({
       preloadPath: join(__dirname, '../preload/renderHost.js'),
@@ -204,17 +219,17 @@ if (!gotSingleInstanceLock) {
       }),
       isPaused: () => getAppSettings(database).paused,
       onNextNow: () => {
-        void activeScheduler.nextNow();
+        logBackgroundFailure('Tray "Next now"', activeScheduler.nextNow());
       },
       onTogglePause: () => {
         const paused = getAppSettings(database).paused;
-        void activeScheduler.setPaused(!paused);
+        logBackgroundFailure('Tray pause/resume', activeScheduler.setPaused(!paused));
       },
       onOpenSettings: () => {
         createOrShowSettingsWindow();
       },
       onRestoreOriginal: () => {
-        void activeScheduler.restoreOriginalWallpaper();
+        logBackgroundFailure('Tray restore original', activeScheduler.restoreOriginalWallpaper());
       },
       onQuit: () => {
         isQuitting = true;

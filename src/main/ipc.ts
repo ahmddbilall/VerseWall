@@ -10,7 +10,10 @@ import {
   BackgroundDeleteInputSchema,
   BackgroundGroupEnabledSchema,
   BackgroundUpdateInputSchema,
+  MonitorNextBackgroundInputSchema,
+  MonitorNextVerseInputSchema,
   OverrideGetInputSchema,
+  OverrideResetInputSchema,
   OverrideSetInputSchema,
   PreviewRenderInputSchema,
   SettingsPatchSchema,
@@ -27,8 +30,14 @@ import {
   type PreviewRenderPayload,
 } from '../shared/ipc';
 import { computeVerseLayout, LAYOUT_FONTS, NoFitError } from '../shared/layout';
-import { DEFAULT_TEXT_STYLE, type BackgroundRow, type MonitorInfo } from '../shared/types';
 import {
+  DEFAULT_TEXT_STYLE,
+  type BackgroundRow,
+  type MonitorInfo,
+  type MonitorOverrideRow,
+} from '../shared/types';
+import {
+  deleteMonitorOverride,
   deleteUserBackground,
   deleteUserVerse,
   getAppSettings,
@@ -41,7 +50,10 @@ import {
   insertUserBackground,
   insertUserVerse,
   listBackgrounds,
+  listMonitorOverrides,
   listVerses,
+  removeBackgroundFromOverrides,
+  removeVerseFromOverrides,
   saveAppSettings,
   setVerseEnabled,
   setBackgroundGroupEnabled,
@@ -50,7 +62,13 @@ import {
   upsertMonitorOverride,
 } from './db';
 import type { WallpaperHelper } from './helperClient';
-import { resolveBackgroundPath, type WallpaperScheduler } from './scheduler';
+import {
+  isBackgroundReadable,
+  resolveBackgroundPath,
+  type ActionOutcome,
+  type WallpaperScheduler,
+} from './scheduler';
+import { ThumbnailService } from './thumbnails';
 
 const MAX_IMPORT_PIXELS = 100_000_000; // 100 MP decode guard (section 7.1)
 
@@ -125,29 +143,6 @@ async function computeSuggestedTextColor(imagePath: string): Promise<'#FFFFFF' |
   });
 }
 
-async function ensureThumbnailDataUrl(
-  bg: BackgroundRow,
-  resourcesDir: string,
-  userBackgroundsDir: string,
-  thumbnailsDir: string,
-): Promise<string> {
-  mkdirSync(thumbnailsDir, { recursive: true });
-  const safeName = `${bg.id.replace(/[^a-zA-Z0-9_-]/g, '_')}-crop.jpg`;
-  const thumbPath = join(thumbnailsDir, safeName);
-
-  if (!existsSync(thumbPath)) {
-    const srcPath = resolveBackgroundPath(bg, resourcesDir, userBackgroundsDir);
-    await sharp(srcPath)
-      .rotate()
-      .resize(640, 360, { fit: 'inside', withoutEnlargement: true })
-      .jpeg({ quality: 82 })
-      .toFile(thumbPath);
-  }
-
-  const bytes = readFileSync(thumbPath);
-  return `data:image/jpeg;base64,${bytes.toString('base64')}`;
-}
-
 function hasUpscaleWarning(bg: BackgroundRow, monitors: readonly MonitorInfo[]): boolean {
   if (monitors.length === 0) return bg.width < 1920 || bg.height < 1080;
   return monitors.some((m) => Math.max(m.width / bg.width, m.height / bg.height) > 1.0);
@@ -156,19 +151,13 @@ function hasUpscaleWarning(bg: BackgroundRow, monitors: readonly MonitorInfo[]):
 async function toBackgroundWithThumbnail(
   bg: BackgroundRow,
   monitors: readonly MonitorInfo[],
-  resourcesDir: string,
-  userBackgroundsDir: string,
-  thumbnailsDir: string,
+  thumbnails: ThumbnailService,
 ): Promise<BackgroundWithThumbnail> {
-  const thumbnailDataUrl = await ensureThumbnailDataUrl(
-    bg,
-    resourcesDir,
-    userBackgroundsDir,
-    thumbnailsDir,
-  );
+  const { dataUrl, missing } = await thumbnails.get(bg);
   return {
     ...bg,
-    thumbnailDataUrl,
+    thumbnailDataUrl: dataUrl,
+    missing,
     upscaleWarning: hasUpscaleWarning(bg, monitors),
   };
 }
@@ -217,6 +206,11 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   const thumbnailsDir = resolve(userDataDir, 'thumbnails');
   mkdirSync(userBackgroundsDir, { recursive: true });
   mkdirSync(thumbnailsDir, { recursive: true });
+  const thumbnails = new ThumbnailService({
+    thumbnailsDir,
+    resolveSourcePath: (bg) => resolveBackgroundPath(bg, resourcesDir, userBackgroundsDir),
+    log: (msg, err) => console.error(msg, err),
+  });
 
   async function importBackgroundPath(sourcePath: string): Promise<BackgroundWithThumbnail> {
     const img = sharp(sourcePath, { limitInputPixels: MAX_IMPORT_PIXELS });
@@ -268,13 +262,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       credit: 'User imported image',
     });
     const monitors = await safeListMonitors();
-    return toBackgroundWithThumbnail(
-      created,
-      monitors,
-      resourcesDir,
-      userBackgroundsDir,
-      thumbnailsDir,
-    );
+    return toBackgroundWithThumbnail(created, monitors, thumbnails);
   }
 
   async function safeListMonitors(): Promise<MonitorInfo[]> {
@@ -292,9 +280,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       const verses = listVerses(db);
       const rawBackgrounds = listBackgrounds(db);
       const backgrounds = await Promise.all(
-        rawBackgrounds.map((bg) =>
-          toBackgroundWithThumbnail(bg, monitors, resourcesDir, userBackgroundsDir, thumbnailsDir),
-        ),
+        rawBackgrounds.map((bg) => toBackgroundWithThumbnail(bg, monitors, thumbnails)),
       );
 
       const fonts: FontAboutEntry[] = [];
@@ -408,6 +394,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         throw new IpcError('READ_ONLY', 'Built-in items cannot be deleted.');
       }
       deleteUserVerse(db, existing.id);
+      removeVerseFromOverrides(db, existing.id);
       notifyStateChanged();
       return { id: existing.id };
     }),
@@ -523,13 +510,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         enabled: parsed.data.enabled,
       });
       const monitors = await safeListMonitors();
-      const withThumb = await toBackgroundWithThumbnail(
-        updated,
-        monitors,
-        resourcesDir,
-        userBackgroundsDir,
-        thumbnailsDir,
-      );
+      const withThumb = await toBackgroundWithThumbnail(updated, monitors, thumbnails);
       notifyStateChanged();
       return withThumb;
     }),
@@ -537,7 +518,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
 
   ipcMain.handle(
     'background:delete',
-    handle((raw) => {
+    handle(async (raw) => {
       const parsed = BackgroundDeleteInputSchema.safeParse(raw);
       if (!parsed.success) {
         throw new IpcError('VALIDATION_ERROR', 'Invalid background id.');
@@ -557,19 +538,10 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         // Ignore missing file on disk
       }
 
-      const thumbPath = join(
-        thumbnailsDir,
-        `${existing.id.replace(/[^a-zA-Z0-9_-]/g, '_')}-crop.jpg`,
-      );
-      if (existsSync(thumbPath)) {
-        try {
-          unlinkSync(thumbPath);
-        } catch {
-          // Ignore
-        }
-      }
+      await thumbnails.remove(existing.id);
 
       deleteUserBackground(db, existing.id);
+      removeBackgroundFromOverrides(db, existing.id);
       notifyStateChanged();
       return { id: existing.id };
     }),
@@ -614,17 +586,33 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         }
       }
 
-      if (patch.intervalMinutes !== undefined && patch.intervalMinutes !== prev.intervalMinutes) {
-        await scheduler.updateInterval(next.intervalMinutes);
-      } else if (patch.paused !== undefined && patch.paused !== prev.paused) {
-        await scheduler.setPaused(next.paused);
-      } else if (
+      // Each effect runs independently so combined patches all take effect.
+      let handled = false;
+      // One re-render covers a change of the image setting, the text setting or both.
+      const assignmentChanged =
+        (patch.backgroundAssignment !== undefined &&
+          patch.backgroundAssignment !== prev.backgroundAssignment) ||
+        (patch.verseAssignment !== undefined && patch.verseAssignment !== prev.verseAssignment);
+      const lockScreenEnabled =
         patch.applyToLockScreen !== undefined &&
         patch.applyToLockScreen !== prev.applyToLockScreen &&
-        next.applyToLockScreen
-      ) {
-        await scheduler.rerenderCurrent();
-      } else {
+        next.applyToLockScreen;
+      if (assignmentChanged || lockScreenEnabled) {
+        handled = true;
+        const outcome = await scheduler.rerenderCurrent();
+        if (!outcome.ok) {
+          console.error('Could not refresh wallpapers after a settings change', outcome.message);
+        }
+      }
+      if (patch.intervalMinutes !== undefined && patch.intervalMinutes !== prev.intervalMinutes) {
+        handled = true;
+        await scheduler.updateInterval(next.intervalMinutes);
+      }
+      if (patch.paused !== undefined && patch.paused !== prev.paused) {
+        handled = true;
+        await scheduler.setPaused(next.paused);
+      }
+      if (!handled) {
         notifyStateChanged();
       }
 
@@ -649,6 +637,24 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   );
 
   ipcMain.handle(
+    'override:list',
+    handle<MonitorOverrideRow[]>(() => listMonitorOverrides(db)),
+  );
+
+  ipcMain.handle(
+    'override:reset',
+    handle((raw) => {
+      const parsed = OverrideResetInputSchema.safeParse(raw);
+      if (!parsed.success) {
+        throw new IpcError('VALIDATION_ERROR', 'Invalid monitorId.');
+      }
+      deleteMonitorOverride(db, parsed.data.monitorId);
+      notifyStateChanged();
+      return { monitorId: parsed.data.monitorId };
+    }),
+  );
+
+  ipcMain.handle(
     'override:set',
     handle((raw) => {
       const parsed = OverrideSetInputSchema.safeParse(raw);
@@ -658,9 +664,44 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
           parsed.error.issues.map((i) => i.message).join('; '),
         );
       }
-      upsertMonitorOverride(db, parsed.data);
+      const input = parsed.data;
+      const exists = (id: string): boolean => getBackgroundById(db, id) !== null;
+      const pool = [...new Set(input.pool)].filter(exists);
+      const pinnedExists = input.pinnedBackgroundId !== null && exists(input.pinnedBackgroundId);
+      if (input.backgroundMode === 'pinned' && !pinnedExists) {
+        throw new IpcError(
+          'VALIDATION_ERROR',
+          'Choose an existing background to pin to this screen.',
+        );
+      }
+      if (input.backgroundMode === 'pool' && pool.length === 0) {
+        throw new IpcError(
+          'VALIDATION_ERROR',
+          "Choose at least one existing background for this screen's pool.",
+        );
+      }
+      const verseExists = (id: string): boolean => getVerseById(db, id) !== null;
+      const versePool = [...new Set(input.versePool)].filter(verseExists);
+      const pinnedVerseExists = input.pinnedVerseId !== null && verseExists(input.pinnedVerseId);
+      if (input.verseMode === 'pinned' && !pinnedVerseExists) {
+        throw new IpcError('VALIDATION_ERROR', 'Choose an existing verse to pin to this screen.');
+      }
+      if (input.verseMode === 'pool' && versePool.length === 0) {
+        throw new IpcError(
+          'VALIDATION_ERROR',
+          "Choose at least one existing verse for this screen's rotation.",
+        );
+      }
+      const stored: MonitorOverrideRow = {
+        ...input,
+        pinnedBackgroundId: pinnedExists ? input.pinnedBackgroundId : null,
+        pool,
+        pinnedVerseId: pinnedVerseExists ? input.pinnedVerseId : null,
+        versePool,
+      };
+      upsertMonitorOverride(db, stored);
       notifyStateChanged();
-      return parsed.data;
+      return stored;
     }),
   );
 
@@ -689,9 +730,14 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       const backgrounds = listBackgrounds(db);
       const override = getMonitorOverride(db, monitor.id);
 
+      // The text must match what this screen really shows: an explicit choice first, then a
+      // pinned verse, then the verse last applied to this screen, then the shared one.
+      const pinnedVerseId = override?.verseMode === 'pinned' ? override.pinnedVerseId : null;
+      const lastVerseId = last ? (last.monitorVerseIds[monitor.id] ?? last.verseId) : null;
       const verse =
         (parsed.data.verseId ? verses.find((v) => v.id === parsed.data.verseId) : undefined) ??
-        (last ? verses.find((v) => v.id === last.verseId) : undefined) ??
+        (pinnedVerseId ? verses.find((v) => v.id === pinnedVerseId) : undefined) ??
+        (lastVerseId ? verses.find((v) => v.id === lastVerseId) : undefined) ??
         verses.find((v) => v.enabled) ??
         verses[0];
 
@@ -699,20 +745,34 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         throw new IpcError('NOT_FOUND', 'No verses available for preview.');
       }
 
-      const lastBgId = last?.monitorBackgroundIds[monitor.id] ?? last?.globalBackgroundId;
-      const bg =
-        (parsed.data.backgroundId
-          ? backgrounds.find((b) => b.id === parsed.data.backgroundId)
-          : undefined) ??
-        (override?.backgroundMode === 'pinned' && override.pinnedBackgroundId
-          ? backgrounds.find((b) => b.id === override.pinnedBackgroundId)
-          : undefined) ??
-        (lastBgId ? backgrounds.find((b) => b.id === lastBgId) : undefined) ??
-        backgrounds.find((b) => b.enabled) ??
-        backgrounds[0];
+      const isReadable = (b: BackgroundRow): boolean =>
+        isBackgroundReadable(b, resourcesDir, userBackgroundsDir);
+      let bg: BackgroundRow | undefined;
+      if (parsed.data.backgroundId) {
+        bg = backgrounds.find((b) => b.id === parsed.data.backgroundId);
+        if (!bg) {
+          throw new IpcError('NOT_FOUND', `Background "${parsed.data.backgroundId}" not found.`);
+        }
+        if (!isReadable(bg)) {
+          throw new IpcError(
+            'BACKGROUND_MISSING',
+            'The image file for this background is missing or unreadable.',
+          );
+        }
+      } else {
+        const lastBgId = last?.monitorBackgroundIds[monitor.id] ?? last?.globalBackgroundId;
+        const pinnedId = override?.backgroundMode === 'pinned' ? override.pinnedBackgroundId : null;
+        const ordered = [
+          pinnedId ? backgrounds.find((b) => b.id === pinnedId) : undefined,
+          lastBgId ? backgrounds.find((b) => b.id === lastBgId) : undefined,
+          ...backgrounds.filter((b) => b.enabled),
+          ...backgrounds,
+        ];
+        bg = ordered.find((b): b is BackgroundRow => b !== undefined && isReadable(b));
+      }
 
       if (!bg) {
-        throw new IpcError('NOT_FOUND', 'No backgrounds available for preview.');
+        throw new IpcError('NOT_FOUND', 'No readable backgrounds available for preview.');
       }
 
       const bgPath = resolveBackgroundPath(bg, resourcesDir, userBackgroundsDir);
@@ -740,19 +800,40 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     }),
   );
 
+  function unwrapAction(outcome: ActionOutcome): { ok: true } {
+    if (!outcome.ok) throw new IpcError(outcome.code, outcome.message);
+    return { ok: true as const };
+  }
+
   ipcMain.handle(
     'wallpaper:next',
-    handle(async () => {
-      await scheduler.nextNow();
-      return { ok: true as const };
-    }),
+    handle(async () => unwrapAction(await scheduler.nextNow())),
   );
 
   ipcMain.handle(
     'wallpaper:applyNow',
-    handle(async () => {
-      await scheduler.rerenderCurrent();
-      return { ok: true as const };
+    handle(async () => unwrapAction(await scheduler.rerenderCurrent())),
+  );
+
+  ipcMain.handle(
+    'monitor:nextBackground',
+    handle(async (raw) => {
+      const parsed = MonitorNextBackgroundInputSchema.safeParse(raw);
+      if (!parsed.success) {
+        throw new IpcError('VALIDATION_ERROR', 'Invalid monitorId.');
+      }
+      return unwrapAction(await scheduler.nextBackgroundForMonitor(parsed.data.monitorId));
+    }),
+  );
+
+  ipcMain.handle(
+    'monitor:nextVerse',
+    handle(async (raw) => {
+      const parsed = MonitorNextVerseInputSchema.safeParse(raw);
+      if (!parsed.success) {
+        throw new IpcError('VALIDATION_ERROR', 'Invalid monitorId.');
+      }
+      return unwrapAction(await scheduler.nextVerseForMonitor(parsed.data.monitorId));
     }),
   );
 

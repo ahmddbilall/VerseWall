@@ -1,12 +1,12 @@
-import { _electron as electron, expect, test } from '@playwright/test';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { expect, test } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import sharp from 'sharp';
+import { launchWithFakeMonitors, SINGLE_MONITOR } from './helpers';
 
 test('settings UI smoke test: add verse, import background, change interval, update preview, screens & about', async () => {
-  const tempDir = mkdtempSync(join(tmpdir(), 'versewall-e2e-'));
-  const profileDir = join(tempDir, 'profile');
+  const launched = await launchWithFakeMonitors(SINGLE_MONITOR);
+  const { app, win, tempDir } = launched;
   const fixtureImgPath = join(tempDir, 'user-bg.png');
   const imageFolder = join(tempDir, 'background-folder');
   const folderImgPath = join(imageFolder, 'folder-bg.png');
@@ -23,24 +23,7 @@ test('settings UI smoke test: add verse, import background, change interval, upd
     .png()
     .toFile(folderImgPath);
 
-  const cleanEnv: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE') {
-      cleanEnv[k] = v;
-    }
-  }
-  cleanEnv['VERSEWALL_SKIP_INITIAL_ROTATION'] = '1';
-  cleanEnv['VERSEWALL_DISABLE_LOGIN_ITEM'] = '1';
-
-  const app = await electron.launch({
-    args: [resolve(process.cwd()), `--user-data-dir=${profileDir}`],
-    env: cleanEnv,
-  });
-
   try {
-    const win = await app.firstWindow();
-    await win.waitForLoadState('domcontentloaded');
-
     // Home page loads and renders live preview image
     await expect(win.getByRole('heading', { name: 'Now' })).toBeVisible();
     const previewImg = win.getByTestId('live-preview-img');
@@ -164,7 +147,6 @@ test('settings UI smoke test: add verse, import background, change interval, upd
     await expect(win.getByText('Scheherazade New', { exact: true })).toBeVisible();
     await expect(win.getByText(/Generated demo image|VerseWall plain color/).first()).toBeVisible();
   } finally {
-    await app.close();
-    rmSync(tempDir, { recursive: true, force: true });
+    await launched.cleanup();
   }
 });

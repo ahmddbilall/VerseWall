@@ -11,6 +11,7 @@ import {
   type ItemKind,
   type MonitorOverrideRow,
   type TextStyle,
+  type VerseMode,
   type VerseRow,
 } from '../shared/types';
 
@@ -18,6 +19,8 @@ export interface LastAppliedSelection {
   verseId: string;
   globalBackgroundId: string;
   monitorBackgroundIds: Record<string, string>;
+  /** Verse each screen shows. Missing in data saved before per-screen text; use `verseId` then. */
+  monitorVerseIds: Record<string, string>;
   appliedAt: number;
 }
 
@@ -90,7 +93,10 @@ CREATE TABLE IF NOT EXISTS monitor_overrides (
   background_mode TEXT NOT NULL DEFAULT 'inherit',
   pinned_background_id TEXT,
   pool_json TEXT,
-  text_style_json TEXT
+  text_style_json TEXT,
+  verse_mode TEXT NOT NULL DEFAULT 'inherit',
+  pinned_verse_id TEXT,
+  verse_pool_json TEXT
 );
 `;
 
@@ -108,6 +114,18 @@ export function openDatabase(dbPath: string): Database.Database {
   }[];
   if (!backgroundColumns.some((column) => column.name === 'zoom')) {
     db.exec('ALTER TABLE backgrounds ADD COLUMN zoom REAL NOT NULL DEFAULT 1');
+  }
+  const overrideColumns = (
+    db.prepare('PRAGMA table_info(monitor_overrides)').all() as { name: string }[]
+  ).map((column) => column.name);
+  if (!overrideColumns.includes('verse_mode')) {
+    db.exec("ALTER TABLE monitor_overrides ADD COLUMN verse_mode TEXT NOT NULL DEFAULT 'inherit'");
+  }
+  if (!overrideColumns.includes('pinned_verse_id')) {
+    db.exec('ALTER TABLE monitor_overrides ADD COLUMN pinned_verse_id TEXT');
+  }
+  if (!overrideColumns.includes('verse_pool_json')) {
+    db.exec('ALTER TABLE monitor_overrides ADD COLUMN verse_pool_json TEXT');
   }
   const userVerseMigration = db
     .prepare("SELECT value FROM settings WHERE key = 'user_verse_primary_migrated'")
@@ -453,68 +471,73 @@ export function saveAppSettings(db: Database.Database, settings: AppSettings): v
   ).run(JSON.stringify(settings));
 }
 
-export function getMonitorOverride(
-  db: Database.Database,
-  monitorId: string,
-): MonitorOverrideRow | null {
-  const row = db.prepare('SELECT * FROM monitor_overrides WHERE monitor_id = ?').get(monitorId) as
-    | {
-        monitor_id: string;
-        background_mode: BackgroundMode;
-        pinned_background_id: string | null;
-        pool_json: string | null;
-        text_style_json: string | null;
-      }
-    | undefined;
-  if (!row) return null;
+interface MonitorOverrideDbRaw {
+  monitor_id: string;
+  background_mode: BackgroundMode;
+  pinned_background_id: string | null;
+  pool_json: string | null;
+  text_style_json: string | null;
+  verse_mode: VerseMode | null;
+  pinned_verse_id: string | null;
+  verse_pool_json: string | null;
+}
+
+function overrideFromRow(row: MonitorOverrideDbRaw): MonitorOverrideRow {
   return {
     monitorId: row.monitor_id,
     backgroundMode: row.background_mode,
     pinnedBackgroundId: row.pinned_background_id,
     pool: row.pool_json ? (JSON.parse(row.pool_json) as string[]) : [],
+    verseMode: row.verse_mode ?? 'inherit',
+    pinnedVerseId: row.pinned_verse_id,
+    versePool: row.verse_pool_json ? (JSON.parse(row.verse_pool_json) as string[]) : [],
     textStyle: row.text_style_json ? (JSON.parse(row.text_style_json) as TextStyle) : null,
   };
 }
 
+export function getMonitorOverride(
+  db: Database.Database,
+  monitorId: string,
+): MonitorOverrideRow | null {
+  const row = db.prepare('SELECT * FROM monitor_overrides WHERE monitor_id = ?').get(monitorId) as
+    MonitorOverrideDbRaw | undefined;
+  return row ? overrideFromRow(row) : null;
+}
+
 export function listMonitorOverrides(db: Database.Database): MonitorOverrideRow[] {
-  const rows = db.prepare('SELECT * FROM monitor_overrides').all() as {
-    monitor_id: string;
-    background_mode: BackgroundMode;
-    pinned_background_id: string | null;
-    pool_json: string | null;
-    text_style_json: string | null;
-  }[];
-  return rows.map((row) => ({
-    monitorId: row.monitor_id,
-    backgroundMode: row.background_mode,
-    pinnedBackgroundId: row.pinned_background_id,
-    pool: row.pool_json ? (JSON.parse(row.pool_json) as string[]) : [],
-    textStyle: row.text_style_json ? (JSON.parse(row.text_style_json) as TextStyle) : null,
-  }));
+  const rows = db.prepare('SELECT * FROM monitor_overrides').all() as MonitorOverrideDbRaw[];
+  return rows.map(overrideFromRow);
 }
 
 export function upsertMonitorOverride(db: Database.Database, override: MonitorOverrideRow): void {
   db.prepare(
-    `INSERT INTO monitor_overrides (monitor_id, background_mode, pinned_background_id, pool_json, text_style_json)
-     VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO monitor_overrides (monitor_id, background_mode, pinned_background_id, pool_json, text_style_json, verse_mode, pinned_verse_id, verse_pool_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(monitor_id) DO UPDATE SET
        background_mode = excluded.background_mode,
        pinned_background_id = excluded.pinned_background_id,
        pool_json = excluded.pool_json,
-       text_style_json = excluded.text_style_json`,
+       text_style_json = excluded.text_style_json,
+       verse_mode = excluded.verse_mode,
+       pinned_verse_id = excluded.pinned_verse_id,
+       verse_pool_json = excluded.verse_pool_json`,
   ).run(
     override.monitorId,
     override.backgroundMode,
     override.pinnedBackgroundId,
     JSON.stringify(override.pool),
     override.textStyle ? JSON.stringify(override.textStyle) : null,
+    override.verseMode,
+    override.pinnedVerseId,
+    JSON.stringify(override.versePool),
   );
 }
 
 export function getSelectionState(db: Database.Database): SelectionState {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get('selection_state') as
     { value: string } | undefined;
-  if (!row) return { ...EMPTY_SELECTION_STATE, monitorBags: {} };
+  if (!row) return { ...EMPTY_SELECTION_STATE, monitorBags: {}, monitorVerseBags: {} };
+  // State saved before per-screen text lacks the verse bags; the defaults fill them in.
   return {
     ...EMPTY_SELECTION_STATE,
     ...(JSON.parse(row.value) as Partial<SelectionState>),
@@ -533,7 +556,14 @@ export function getLastAppliedSelection(db: Database.Database): LastAppliedSelec
     .prepare('SELECT value FROM settings WHERE key = ?')
     .get('last_applied_selection') as { value: string } | undefined;
   if (!row) return null;
-  return JSON.parse(row.value) as LastAppliedSelection;
+  const parsed = JSON.parse(row.value) as Partial<LastAppliedSelection> & { verseId: string };
+  return {
+    ...parsed,
+    globalBackgroundId: parsed.globalBackgroundId ?? '',
+    monitorBackgroundIds: parsed.monitorBackgroundIds ?? {},
+    monitorVerseIds: parsed.monitorVerseIds ?? {},
+    appliedAt: parsed.appliedAt ?? 0,
+  };
 }
 
 export function saveLastAppliedSelection(
@@ -544,4 +574,62 @@ export function saveLastAppliedSelection(
     `INSERT INTO settings (key, value) VALUES ('last_applied_selection', ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   ).run(JSON.stringify(selection));
+}
+
+export function deleteMonitorOverride(db: Database.Database, monitorId: string): void {
+  db.prepare('DELETE FROM monitor_overrides WHERE monitor_id = ?').run(monitorId);
+}
+
+/**
+ * Removes a (deleted) background from every monitor override: pinned to it becomes inherit,
+ * it leaves every pool, and a pool that ends up empty becomes inherit.
+ */
+export function removeBackgroundFromOverrides(db: Database.Database, backgroundId: string): void {
+  const tx = db.transaction(() => {
+    for (const override of listMonitorOverrides(db)) {
+      let changed = false;
+      const next: MonitorOverrideRow = { ...override, pool: [...override.pool] };
+      if (next.pinnedBackgroundId === backgroundId) {
+        next.pinnedBackgroundId = null;
+        if (next.backgroundMode === 'pinned') next.backgroundMode = 'inherit';
+        changed = true;
+      }
+      if (next.pool.includes(backgroundId)) {
+        next.pool = next.pool.filter((id) => id !== backgroundId);
+        changed = true;
+      }
+      if (next.backgroundMode === 'pool' && next.pool.length === 0) {
+        if (!changed) continue;
+        next.backgroundMode = 'inherit';
+      }
+      if (changed) upsertMonitorOverride(db, next);
+    }
+  });
+  tx();
+}
+
+/**
+ * Removes a (deleted) verse from every monitor override: pinned to it becomes inherit, it leaves
+ * every pool, and a pool that ends up empty becomes inherit.
+ */
+export function removeVerseFromOverrides(db: Database.Database, verseId: string): void {
+  const tx = db.transaction(() => {
+    for (const override of listMonitorOverrides(db)) {
+      let changed = false;
+      const next: MonitorOverrideRow = { ...override, versePool: [...override.versePool] };
+      if (next.pinnedVerseId === verseId) {
+        next.pinnedVerseId = null;
+        if (next.verseMode === 'pinned') next.verseMode = 'inherit';
+        changed = true;
+      }
+      if (next.versePool.includes(verseId)) {
+        next.versePool = next.versePool.filter((id) => id !== verseId);
+        changed = true;
+      }
+      if (!changed) continue;
+      if (next.verseMode === 'pool' && next.versePool.length === 0) next.verseMode = 'inherit';
+      upsertMonitorOverride(db, next);
+    }
+  });
+  tx();
 }

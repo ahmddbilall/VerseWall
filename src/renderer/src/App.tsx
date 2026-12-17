@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ContentListPayload, IpcResult } from '@shared/ipc';
-import type { AppSettings, MonitorInfo } from '@shared/types';
+import type { AppSettings, MonitorInfo, MonitorOverrideRow } from '@shared/types';
 import { AboutPage } from './components/AboutPage';
 import { GeneralPage } from './components/GeneralPage';
 import { HomePage } from './components/HomePage';
@@ -130,30 +130,82 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [content, setContent] = useState<ContentListPayload | null>(null);
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
+  const [overrides, setOverrides] = useState<MonitorOverrideRow[]>([]);
+  const [selectedScreenId, setSelectedScreenId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  // Fatal: only shown when the very first load of settings/content failed.
+  const [startupError, setStartupError] = useState<string | null>(null);
+  // Non-blocking, dismissible notices.
+  const [loadNotice, setLoadNotice] = useState<string | null>(null);
+  const [windowNotice, setWindowNotice] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
+  const hasLoadedRef = useRef(false);
 
   async function handleWindowControl(action: 'minimize' | 'toggleMaximize' | 'close') {
-    const result = await window.versewall.windowControl(action);
-    if (!result.ok) setError(`window:control failed: ${result.message}`);
+    try {
+      const result = await window.versewall.windowControl(action);
+      if (!result.ok) setWindowNotice(`The window could not be changed: ${result.message}`);
+    } catch (err: unknown) {
+      setWindowNotice(
+        `The window could not be changed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   const loadAll = useCallback(async () => {
-    setError(null);
-    try {
-      const [nextSettings, nextContent, nextMonitors] = await Promise.all([
+    // Last call wins: results of an older, slower load are discarded.
+    const seq = ++loadSeqRef.current;
+    const problems: string[] = [];
+    const [settingsResult, contentResult, monitorsResult, overridesResult] =
+      await Promise.allSettled([
         loadIpcData('settings:get', window.versewall.settingsGet()),
         loadIpcData('content:list', window.versewall.contentList()),
         loadIpcData('monitors:list', window.versewall.monitorsList()),
+        loadIpcData('override:list', window.versewall.overrideList()),
       ]);
+    if (seq !== loadSeqRef.current) return;
 
-      setSettings(nextSettings);
-      setContent(nextContent);
-      setMonitors(nextMonitors);
-      setRefreshKey((k) => k + 1);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+    const reason = (result: PromiseRejectedResult): string =>
+      result.reason instanceof Error ? result.reason.message : String(result.reason);
+
+    if (settingsResult.status === 'rejected' || contentResult.status === 'rejected') {
+      const message = [settingsResult, contentResult]
+        .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+        .map(reason)
+        .join('; ');
+      if (!hasLoadedRef.current) {
+        setStartupError(message);
+      } else {
+        setLoadNotice(`VerseWall could not refresh its data. ${message}`);
+      }
+      return;
     }
+
+    if (monitorsResult.status === 'fulfilled') {
+      setMonitors(monitorsResult.value);
+    } else {
+      setMonitors([]);
+      problems.push(
+        `VerseWall could not read your screens, so previews use a default screen size. ${reason(monitorsResult)}`,
+      );
+    }
+    if (overridesResult.status === 'fulfilled') {
+      setOverrides(overridesResult.value);
+    } else {
+      problems.push(`Per-screen settings could not be loaded. ${reason(overridesResult)}`);
+    }
+
+    hasLoadedRef.current = true;
+    setStartupError(null);
+    setSettings(settingsResult.value);
+    setContent(contentResult.value);
+    setLoadNotice(problems.length > 0 ? problems.join(' ') : null);
+    setRefreshKey((k) => k + 1);
+  }, []);
+
+  const openScreen = useCallback((monitorId: string) => {
+    setSelectedScreenId(monitorId);
+    setTab('screens');
   }, []);
 
   useEffect(() => {
@@ -174,13 +226,13 @@ export function App() {
     return unsub;
   }, [loadAll]);
 
-  if (error) {
+  if (startupError) {
     return (
       <main className="startup-state">
         <div className="startup-card" role="alert">
           <KhatamMark />
           <h1>VerseWall couldn’t start</h1>
-          <p>{error}</p>
+          <p>{startupError}</p>
           <button type="button" className="btn btn-secondary" onClick={() => void loadAll()}>
             Try again
           </button>
@@ -282,13 +334,29 @@ export function App() {
 
       <main className="main-pane">
         <div className="content-container">
+          {[
+            { key: 'load', message: loadNotice, dismiss: () => setLoadNotice(null) },
+            { key: 'window', message: windowNotice, dismiss: () => setWindowNotice(null) },
+          ].map(
+            (notice) =>
+              notice.message && (
+                <div key={notice.key} className="app-notice" role="alert">
+                  <span>{notice.message}</span>
+                  <button type="button" className="btn btn-quiet" onClick={notice.dismiss}>
+                    Dismiss
+                  </button>
+                </div>
+              ),
+          )}
           {tab === 'now' && (
             <HomePage
               settings={settings}
               content={content}
               monitors={monitors}
+              overrides={overrides}
               refreshKey={refreshKey}
               onRefresh={() => void loadAll()}
+              onOpenScreen={openScreen}
             />
           )}
           {tab === 'verses' && (
@@ -312,6 +380,10 @@ export function App() {
               settings={settings}
               content={content}
               monitors={monitors}
+              overrides={overrides}
+              refreshKey={refreshKey}
+              selectedMonitorId={selectedScreenId}
+              onSelectMonitor={setSelectedScreenId}
               onRefresh={() => void loadAll()}
             />
           )}

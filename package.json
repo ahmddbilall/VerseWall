@@ -1,6 +1,6 @@
 {
   "name": "versewall",
-  "version": "0.1.2",
+  "version": "0.3.0",
   "private": true,
   "description": "VerseWall - Desktop verse wallpaper tray app for Windows 10 and 11",
   "author": "VerseWall",
@@ -25,7 +25,9 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test test/e2e/smoke.spec.ts test/e2e/multiscreen.spec.ts",
+    "test:packaged": "playwright test test/e2e/packaged.spec.ts",
+    "verify:package": "tsx scripts/verify-package.ts"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

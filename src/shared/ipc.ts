@@ -77,6 +77,8 @@ export const SettingsPatchSchema = z.object({
   style: TextStyleSchema.partial().optional(),
   paused: z.boolean().optional(),
   applyToLockScreen: z.boolean().optional(),
+  backgroundAssignment: z.enum(['same', 'different']).optional(),
+  verseAssignment: z.enum(['same', 'different']).optional(),
   startWithWindows: z.boolean().optional(),
 });
 
@@ -89,7 +91,23 @@ export const OverrideSetInputSchema = z.object({
   backgroundMode: z.enum(['inherit', 'pinned', 'pool']),
   pinnedBackgroundId: z.string().min(1).nullable(),
   pool: z.array(z.string().min(1)),
+  // Defaults keep callers that predate per-screen text working.
+  verseMode: z.enum(['inherit', 'pinned', 'pool']).default('inherit'),
+  pinnedVerseId: z.string().min(1).nullable().default(null),
+  versePool: z.array(z.string().min(1)).default([]),
   textStyle: TextStyleSchema.nullable(),
+});
+
+export const OverrideResetInputSchema = z.object({
+  monitorId: z.string().min(1),
+});
+
+export const MonitorNextBackgroundInputSchema = z.object({
+  monitorId: z.string().min(1),
+});
+
+export const MonitorNextVerseInputSchema = z.object({
+  monitorId: z.string().min(1),
 });
 
 export const PreviewRenderInputSchema = z.object({
@@ -101,7 +119,10 @@ export const PreviewRenderInputSchema = z.object({
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; code: string; message: string };
 
 export interface BackgroundWithThumbnail extends BackgroundRow {
+  /** Empty string when no thumbnail could be produced (see `missing`). */
   thumbnailDataUrl: string;
+  /** True only when the background's source image file could not be read. */
+  missing: boolean;
   upscaleWarning: boolean;
 }
 
@@ -130,6 +151,7 @@ export interface ContentListPayload {
     verseId: string;
     globalBackgroundId: string;
     monitorBackgroundIds: Record<string, string>;
+    monitorVerseIds: Record<string, string>;
     appliedAt: number;
   } | null;
 }
@@ -195,6 +217,16 @@ export type VerseWallIpcApi = {
   overrideSet: (
     input: z.infer<typeof OverrideSetInputSchema>,
   ) => Promise<IpcResult<MonitorOverrideRow>>;
+  overrideList: () => Promise<IpcResult<MonitorOverrideRow[]>>;
+  overrideReset: (
+    input: z.infer<typeof OverrideResetInputSchema>,
+  ) => Promise<IpcResult<{ monitorId: string }>>;
+  monitorNextBackground: (
+    input: z.infer<typeof MonitorNextBackgroundInputSchema>,
+  ) => Promise<IpcResult<{ ok: true }>>;
+  monitorNextVerse: (
+    input: z.infer<typeof MonitorNextVerseInputSchema>,
+  ) => Promise<IpcResult<{ ok: true }>>;
   previewRender: (
     input?: z.infer<typeof PreviewRenderInputSchema>,
   ) => Promise<IpcResult<PreviewRenderPayload>>;

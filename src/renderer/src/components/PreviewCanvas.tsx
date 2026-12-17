@@ -5,6 +5,27 @@ import { renderWallpaper } from '@shared/render';
 import type { PreviewRenderPayload } from '@shared/ipc';
 import type { TextStyle } from '@shared/types';
 
+const MAX_CONCURRENT_RENDERS = 2;
+let activeRenders = 0;
+const renderWaiters: (() => void)[] = [];
+
+/** Limits how many previews decode and draw at once so several 4K screens cannot freeze the UI. */
+async function acquireRenderSlot(): Promise<() => void> {
+  if (activeRenders >= MAX_CONCURRENT_RENDERS) {
+    await new Promise<void>((resolve) => renderWaiters.push(resolve));
+  } else {
+    activeRenders += 1;
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const next = renderWaiters.shift();
+    if (next) next();
+    else activeRenders -= 1;
+  };
+}
+
 export interface PreviewCanvasProps {
   monitorId?: string;
   verseId?: string;
@@ -13,6 +34,19 @@ export interface PreviewCanvasProps {
   focalOverride?: { focalX: number; focalY: number };
   refreshKey?: number | string;
   fontBuffers: Record<string, Uint8Array>;
+  /**
+   * Caps the pixel width of the rendered preview. The height scales with it and the text layout
+   * (which is measured in units of min(width, height) / 100) stays proportional to the real one.
+   */
+  maxRenderWidth?: number;
+  /** Compact frames (screen tiles, editors) have no minimum height. */
+  variant?: 'hero' | 'compact';
+  /** Known screen size, so the frame has the right shape before the first render. */
+  aspect?: { width: number; height: number };
+  /** Hides the "Preview size" caption. */
+  hideMeta?: boolean;
+  /** Prefix for the image's accessible name, for example "Screen 2". */
+  label?: string;
   onContrastComputed?: (contrast: ContrastCheckResult) => void;
 }
 
@@ -24,6 +58,11 @@ export function PreviewCanvas({
   focalOverride,
   refreshKey,
   fontBuffers,
+  maxRenderWidth,
+  variant = 'hero',
+  aspect,
+  hideMeta = false,
+  label,
   onContrastComputed,
 }: PreviewCanvasProps) {
   const [payload, setPayload] = useState<PreviewRenderPayload | null>(null);
@@ -32,18 +71,25 @@ export function PreviewCanvas({
   const [rendering, setRendering] = useState(false);
   const renderTokenRef = useRef(0);
   const urlRef = useRef<string | null>(null);
+  const contrastCallbackRef = useRef(onContrastComputed);
+  contrastCallbackRef.current = onContrastComputed;
 
   useEffect(() => {
     let cancelled = false;
     setErrorMsg(null);
-    void window.versewall.previewRender({ monitorId, verseId, backgroundId }).then((res) => {
-      if (cancelled) return;
-      if (!res.ok) {
-        setErrorMsg(res.message);
-        return;
-      }
-      setPayload(res.data);
-    });
+    void window.versewall
+      .previewRender({ monitorId, verseId, backgroundId })
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setErrorMsg(res.message);
+          return;
+        }
+        setPayload(res.data);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setErrorMsg(err instanceof Error ? err.message : String(err));
+      });
     return () => {
       cancelled = true;
     };
@@ -53,8 +99,21 @@ export function PreviewCanvas({
     if (!payload || Object.keys(fontBuffers).length === 0) return;
     const token = ++renderTokenRef.current;
 
+    const isStale = (): boolean => token !== renderTokenRef.current;
+    const scale =
+      maxRenderWidth !== undefined && maxRenderWidth > 0 && payload.width > maxRenderWidth
+        ? maxRenderWidth / payload.width
+        : 1;
+    const renderWidth = Math.max(1, Math.round(payload.width * scale));
+    const renderHeight = Math.max(1, Math.round(payload.height * scale));
+
     const timer = setTimeout(() => {
       void (async () => {
+        const release = await acquireRenderSlot();
+        if (isStale()) {
+          release();
+          return;
+        }
         setRendering(true);
         setErrorMsg(null);
         let bitmap: ImageBitmap | null = null;
@@ -65,8 +124,8 @@ export function PreviewCanvas({
           bitmap = await createImageBitmap(blob);
 
           const result = await renderWallpaper({
-            width: payload.width,
-            height: payload.height,
+            width: renderWidth,
+            height: renderHeight,
             background: {
               bitmap,
               width: bitmap.width,
@@ -79,7 +138,7 @@ export function PreviewCanvas({
             style: styleOverride ?? payload.style,
           });
 
-          if (token !== renderTokenRef.current) return;
+          if (isStale()) return;
 
           const pngBlob = new Blob([result.pngBytes.slice()], { type: 'image/png' });
           const nextUrl = URL.createObjectURL(pngBlob);
@@ -88,14 +147,15 @@ export function PreviewCanvas({
           }
           urlRef.current = nextUrl;
           setPreviewUrl(nextUrl);
-          onContrastComputed?.(result.contrast);
+          contrastCallbackRef.current?.(result.contrast);
         } catch (err: unknown) {
-          if (token === renderTokenRef.current) {
+          if (!isStale()) {
             setErrorMsg(err instanceof Error ? err.message : String(err));
           }
         } finally {
           if (bitmap) bitmap.close();
-          if (token === renderTokenRef.current) {
+          release();
+          if (!isStale()) {
             setRendering(false);
           }
         }
@@ -105,10 +165,12 @@ export function PreviewCanvas({
     return () => {
       clearTimeout(timer);
     };
-  }, [payload, styleOverride, focalOverride, fontBuffers, onContrastComputed]);
+  }, [payload, styleOverride, focalOverride, fontBuffers, maxRenderWidth]);
 
   useEffect(() => {
     return () => {
+      // Invalidates any render still in flight so it cannot update state after unmount.
+      renderTokenRef.current += 1;
       if (urlRef.current) {
         URL.revokeObjectURL(urlRef.current);
         urlRef.current = null;
@@ -119,17 +181,17 @@ export function PreviewCanvas({
   return (
     <div>
       <div
-        className="preview-frame"
+        className={`preview-frame${variant === 'compact' ? ' is-compact' : ''}`}
         aria-busy={rendering}
         style={{
-          aspectRatio: `${payload?.width ?? 16}/${payload?.height ?? 9}`,
+          aspectRatio: `${payload?.width ?? aspect?.width ?? 16}/${payload?.height ?? aspect?.height ?? 9}`,
         }}
       >
         {previewUrl ? (
           <img
             src={previewUrl}
             alt={[
-              'Wallpaper preview',
+              label ? `${label} wallpaper preview` : 'Wallpaper preview',
               payload?.verse.arabic,
               payload?.verse.english,
               payload?.verse.reference,
@@ -143,7 +205,7 @@ export function PreviewCanvas({
         )}
       </div>
       {errorMsg && previewUrl && <p className="banner-error">{errorMsg}</p>}
-      {payload && (
+      {payload && !hideMeta && (
         <p className="muted" data-testid="preview-meta">
           Preview size: {payload.width}×{payload.height} px
           {rendering ? ' (updating...)' : ''}

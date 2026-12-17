@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   BackgroundUpdateInputSchema,
+  MonitorNextBackgroundInputSchema,
+  OverrideResetInputSchema,
   OverrideSetInputSchema,
   SettingsPatchSchema,
   TextStyleSchema,
   VerseAddInputSchema,
 } from '../src/shared/ipc';
 import {
+  deleteMonitorOverride,
+  getAppSettings,
   getMonitorOverride,
+  listMonitorOverrides,
+  removeBackgroundFromOverrides,
   insertUserVerse,
   openDatabase,
   updateUserVerse,
@@ -76,6 +82,9 @@ describe('IPC Zod schema validation and CRUD helpers', () => {
         backgroundMode: 'pinned',
         pinnedBackgroundId: 'bg-1',
         pool: [],
+        verseMode: 'inherit',
+        pinnedVerseId: null,
+        versePool: [],
         textStyle: null,
       }).success,
     ).toBe(true);
@@ -100,12 +109,92 @@ describe('IPC Zod schema validation and CRUD helpers', () => {
       backgroundMode: 'pool',
       pinnedBackgroundId: null,
       pool: ['demo-bg-dark', 'demo-bg-light'],
+      verseMode: 'inherit',
+      pinnedVerseId: null,
+      versePool: [],
       textStyle: null,
     });
     const ov = getMonitorOverride(db, 'MON-A');
     expect(ov?.backgroundMode).toBe('pool');
     expect(ov?.pool).toEqual(['demo-bg-dark', 'demo-bg-light']);
 
+    db.close();
+  });
+});
+
+describe('multi-monitor IPC schemas and settings defaults', () => {
+  it('accepts backgroundAssignment only as same or different', () => {
+    expect(SettingsPatchSchema.safeParse({ backgroundAssignment: 'different' }).success).toBe(true);
+    expect(SettingsPatchSchema.safeParse({ backgroundAssignment: 'same' }).success).toBe(true);
+    expect(SettingsPatchSchema.safeParse({ backgroundAssignment: 'random' }).success).toBe(false);
+  });
+
+  it('validates override reset and next-background inputs', () => {
+    expect(OverrideResetInputSchema.safeParse({ monitorId: 'MON-1' }).success).toBe(true);
+    expect(OverrideResetInputSchema.safeParse({ monitorId: '' }).success).toBe(false);
+    expect(MonitorNextBackgroundInputSchema.safeParse({ monitorId: 'MON-1' }).success).toBe(true);
+    expect(MonitorNextBackgroundInputSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('applies the default backgroundAssignment to settings saved before the field existed', () => {
+    const db = openDatabase(':memory:');
+    db.prepare("INSERT INTO settings (key, value) VALUES ('app_settings', ?)").run(
+      JSON.stringify({ intervalMinutes: 45, paused: true }),
+    );
+    const settings = getAppSettings(db);
+    expect(settings.backgroundAssignment).toBe('same');
+    expect(settings.intervalMinutes).toBe(45);
+    db.close();
+  });
+
+  it('cleans overrides when a background is deleted and resets overrides', () => {
+    const db = openDatabase(':memory:');
+    const style = null;
+    upsertMonitorOverride(db, {
+      monitorId: 'PIN',
+      backgroundMode: 'pinned',
+      pinnedBackgroundId: 'u:x',
+      pool: [],
+      verseMode: 'inherit',
+      pinnedVerseId: null,
+      versePool: [],
+      textStyle: style,
+    });
+    upsertMonitorOverride(db, {
+      monitorId: 'POOL',
+      backgroundMode: 'pool',
+      pinnedBackgroundId: null,
+      pool: ['u:x', 'bg-1'],
+      verseMode: 'inherit',
+      pinnedVerseId: null,
+      versePool: [],
+      textStyle: style,
+    });
+    upsertMonitorOverride(db, {
+      monitorId: 'EMPTY',
+      backgroundMode: 'pool',
+      pinnedBackgroundId: null,
+      pool: ['u:x'],
+      verseMode: 'inherit',
+      pinnedVerseId: null,
+      versePool: [],
+      textStyle: style,
+    });
+    removeBackgroundFromOverrides(db, 'u:x');
+    expect(getMonitorOverride(db, 'PIN')).toMatchObject({
+      backgroundMode: 'inherit',
+      pinnedBackgroundId: null,
+    });
+    expect(getMonitorOverride(db, 'POOL')).toMatchObject({
+      backgroundMode: 'pool',
+      pool: ['bg-1'],
+    });
+    expect(getMonitorOverride(db, 'EMPTY')).toMatchObject({ backgroundMode: 'inherit', pool: [] });
+
+    expect(listMonitorOverrides(db)).toHaveLength(3);
+    deleteMonitorOverride(db, 'PIN');
+    expect(getMonitorOverride(db, 'PIN')).toBeNull();
+    expect(listMonitorOverrides(db)).toHaveLength(2);
     db.close();
   });
 });

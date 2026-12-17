@@ -1,7 +1,15 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import type { BackgroundWithThumbnail, ContentListPayload } from '@shared/ipc';
 import { computeCoverCrop } from '@shared/layout';
-import type { MonitorInfo, VerseRow } from '@shared/types';
+import type { MonitorInfo, MonitorOverrideRow, VerseRow } from '@shared/types';
+import { blankOverride, numberMonitors, screenLabel, screenName } from '../screens';
 
 interface LibraryPageProps {
   section: 'verses' | 'backgrounds';
@@ -23,6 +31,13 @@ interface CropGesture extends CropDraft {
   startY: number;
 }
 
+/** Short, readable name of a verse for accessible labels (never its id). */
+function verseTitle(verse: VerseRow): string {
+  if (verse.reference) return verse.reference;
+  const text = (verse.arabic || verse.english).trim();
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+}
+
 export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPageProps) {
   const [kindFilter, setKindFilter] = useState<'all' | 'quran' | 'hadith' | 'dua' | 'user'>('all');
   const [search, setSearch] = useState('');
@@ -41,6 +56,11 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
   const [cropDraft, setCropDraft] = useState<CropDraft | null>(null);
   const cropGestureRef = useRef<CropGesture | null>(null);
   const [bgNotice, setBgNotice] = useState<string | null>(null);
+  const [verseNotice, setVerseNotice] = useState<string | null>(null);
+  const [cropMonitorId, setCropMonitorId] = useState<string | null>(null);
+  const [useOnScreenBusy, setUseOnScreenBusy] = useState(false);
+  const numberedMonitors = useMemo(() => numberMonitors(monitors), [monitors]);
+  const multiScreen = numberedMonitors.length > 1;
 
   const filteredVerses = content.verses.filter((v) => {
     if (kindFilter !== 'all' && v.kind !== kindFilter) return false;
@@ -162,8 +182,77 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
     onRefresh();
   }
 
+  /**
+   * Changes only the given fields of one screen's saved settings (everything else, including the
+   * other half of image/text and the text style, is kept), then applies. Returns a user message.
+   */
+  async function changeScreenSettings(
+    monitorId: string,
+    patch: Partial<MonitorOverrideRow>,
+    success: string,
+    partial: string,
+  ): Promise<string> {
+    const existing = await window.versewall.overrideGet({ monitorId });
+    const previous = (existing.ok ? existing.data : null) ?? blankOverride(monitorId);
+    const saved = await window.versewall.overrideSet({ ...previous, ...patch, monitorId });
+    if (!saved.ok) return saved.message;
+    const applied = await window.versewall.wallpaperApplyNow();
+    onRefresh();
+    return applied.ok ? success : `${partial} ${applied.message}`;
+  }
+
+  async function handleUseOnScreen(
+    bg: BackgroundWithThumbnail,
+    monitorId: string,
+    screenNumber: number,
+  ): Promise<void> {
+    setBgNotice(null);
+    setUseOnScreenBusy(true);
+    try {
+      const name = screenName(screenNumber);
+      setBgNotice(
+        await changeScreenSettings(
+          monitorId,
+          { backgroundMode: 'pinned', pinnedBackgroundId: bg.id },
+          `This image is now pinned to ${name} and applied.`,
+          `Pinned to ${name}, but the wallpaper could not be updated.`,
+        ),
+      );
+    } catch (err: unknown) {
+      setBgNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUseOnScreenBusy(false);
+    }
+  }
+
+  async function handleUseVerseOnScreen(
+    verse: VerseRow,
+    monitorId: string,
+    screenNumber: number,
+  ): Promise<void> {
+    setVerseNotice(null);
+    setUseOnScreenBusy(true);
+    try {
+      const name = screenName(screenNumber);
+      setVerseNotice(
+        await changeScreenSettings(
+          monitorId,
+          { verseMode: 'pinned', pinnedVerseId: verse.id },
+          `This text is now pinned to ${name} and applied.`,
+          `Pinned to ${name}, but the wallpaper could not be updated.`,
+        ),
+      );
+    } catch (err: unknown) {
+      setVerseNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUseOnScreenBusy(false);
+    }
+  }
+
   function getCropTarget(): { width: number; height: number } {
-    const monitor = monitors[0];
+    const monitor = (
+      numberedMonitors.find((entry) => entry.monitor.id === cropMonitorId) ?? numberedMonitors[0]
+    )?.monitor;
     return monitor
       ? { width: monitor.width, height: monitor.height }
       : { width: 1920, height: 1080 };
@@ -399,6 +488,12 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
             </form>
           )}
 
+          {verseNotice && (
+            <div className="banner-warn" role="status">
+              {verseNotice}
+            </div>
+          )}
+
           <div className="card">
             <div className="library-tabs" role="tablist" aria-label="Verse categories">
               {(
@@ -458,6 +553,31 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
                       />
                       <span>In rotation</span>
                     </label>
+                    {multiScreen && (
+                      <select
+                        className="use-on-screen"
+                        aria-label={`Use ${verseTitle(v)} on a screen`}
+                        value=""
+                        disabled={useOnScreenBusy}
+                        onChange={(e) => {
+                          const chosen = numberedMonitors.find(
+                            (entry) => entry.monitor.id === e.target.value,
+                          );
+                          if (chosen) {
+                            void handleUseVerseOnScreen(v, chosen.monitor.id, chosen.number);
+                          }
+                        }}
+                      >
+                        <option value="" disabled>
+                          Use on screen…
+                        </option>
+                        {numberedMonitors.map((entry) => (
+                          <option key={entry.monitor.id} value={entry.monitor.id}>
+                            {screenLabel(entry)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     {!v.builtin && (
                       <>
                         <button
@@ -521,7 +641,7 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
               </button>
             </div>
             {bgNotice && (
-              <div className="banner-warn" style={{ marginTop: 12, marginBottom: 0 }}>
+              <div className="banner-warn" role="status" style={{ marginTop: 12, marginBottom: 0 }}>
                 {bgNotice}
               </div>
             )}
@@ -586,6 +706,28 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
                 Drag the outlined rectangle to choose what stays visible. Drag its corner or use
                 zoom to resize the crop. The text will be centered at the marker.
               </p>
+              {multiScreen && (
+                <div className="field crop-screen-field">
+                  <label htmlFor="crop-screen">Show the crop outline for</label>
+                  <select
+                    id="crop-screen"
+                    value={
+                      numberedMonitors.find((entry) => entry.monitor.id === cropMonitorId)?.monitor
+                        .id ?? numberedMonitors[0]!.monitor.id
+                    }
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setCropMonitorId(nextId);
+                    }}
+                  >
+                    {numberedMonitors.map((entry) => (
+                      <option key={entry.monitor.id} value={entry.monitor.id}>
+                        {screenLabel(entry)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div
                 className="focal-stage"
                 onPointerDown={(e) => handleCropPointerDown(activeFocalBg, activeCrop, e)}
@@ -595,7 +737,11 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
                 role="group"
                 aria-label="Background crop preview"
               >
-                <img src={activeFocalBg.thumbnailDataUrl} alt="Full background image" />
+                {activeFocalBg.thumbnailDataUrl ? (
+                  <img src={activeFocalBg.thumbnailDataUrl} alt="Full background image" />
+                ) : (
+                  <div className="bg-missing">Preview unavailable</div>
+                )}
                 <div
                   className="crop-selection"
                   style={{
@@ -642,7 +788,13 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
             {groupBackgrounds.map((bg) => (
               <article key={bg.id} className={`bg-card${bg.enabled ? ' is-selected' : ''}`}>
                 <div className="bg-image-wrap">
-                  <img src={bg.thumbnailDataUrl} alt={bg.credit ?? bg.id} />
+                  {bg.thumbnailDataUrl && !bg.missing ? (
+                    <img src={bg.thumbnailDataUrl} alt={bg.credit ?? 'Background image'} />
+                  ) : (
+                    <div className="bg-missing" role="img" aria-label="Image file not found">
+                      {bg.missing ? 'Image file not found' : 'No preview'}
+                    </div>
+                  )}
                   {bg.enabled && (
                     <span className="bg-selected-check" aria-label="In rotation">
                       ✓
@@ -660,6 +812,11 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
                       <span className="badge">User</span>
                     )}
                   </div>
+                  {bg.missing && (
+                    <span className="badge badge-warning">
+                      The image file is missing. Remove it or add it again.
+                    </span>
+                  )}
                   {bg.upscaleWarning && (
                     <span className="badge" title="Smaller than display resolution">
                       Low resolution
@@ -678,6 +835,7 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
                     <button
                       type="button"
                       className="btn btn-quiet"
+                      disabled={bg.missing}
                       onClick={() => {
                         setBgNotice(null);
                         setCropDraft({ focalX: bg.focalX, focalY: bg.focalY, zoom: bg.zoom });
@@ -686,6 +844,29 @@ export function LibraryPage({ section, content, monitors, onRefresh }: LibraryPa
                     >
                       Adjust crop
                     </button>
+                    {multiScreen && (
+                      <select
+                        className="use-on-screen"
+                        aria-label={`Use ${bg.credit ?? 'this image'} on a screen`}
+                        value=""
+                        disabled={bg.missing || useOnScreenBusy}
+                        onChange={(e) => {
+                          const chosen = numberedMonitors.find(
+                            (entry) => entry.monitor.id === e.target.value,
+                          );
+                          if (chosen) void handleUseOnScreen(bg, chosen.monitor.id, chosen.number);
+                        }}
+                      >
+                        <option value="" disabled>
+                          Use on screen…
+                        </option>
+                        {numberedMonitors.map((entry) => (
+                          <option key={entry.monitor.id} value={entry.monitor.id}>
+                            {screenLabel(entry)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     {!bg.builtin && (
                       <button
                         type="button"

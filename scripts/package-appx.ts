@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 function findLatestWindowsKitBin(): string | null {
@@ -16,6 +16,27 @@ function findLatestWindowsKitBin(): string | null {
     }
   }
   return null;
+}
+
+function validateContentBackgrounds(repoRoot: string): void {
+  const contentPath = resolve(repoRoot, 'resources', 'content.json');
+  const content = JSON.parse(readFileSync(contentPath, 'utf8')) as {
+    backgrounds?: { id?: string; file?: string }[];
+  };
+  const backgrounds = content.backgrounds ?? [];
+  const problems: string[] = [];
+  if (backgrounds.length === 0) problems.push('content.json lists no backgrounds');
+  for (const bg of backgrounds) {
+    const file = bg.file ? resolve(repoRoot, 'resources', bg.file) : null;
+    if (!file || !existsSync(file) || statSync(file).size === 0) {
+      problems.push(`background ${bg.id ?? '?'} file is missing or empty: ${bg.file ?? '(none)'}`);
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `resources/content.json is not packageable:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+    );
+  }
 }
 
 function main(): void {
@@ -61,16 +82,31 @@ function main(): void {
   );
   const electronBuilderCli = resolve(repoRoot, 'node_modules', 'electron-builder', 'cli.js');
 
+  const pkg = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf8')) as {
+    version: string;
+  };
+  const artifact = resolve(repoRoot, 'dist', `VerseWall ${pkg.version}.appx`);
+  // Remove only a stale artifact of this version so a failed build cannot leave an old file that looks new.
+  rmSync(artifact, { force: true });
+
   console.log(`Packaging VerseWall AppX/MSIX with CONTENT_SET=${contentSet}...`);
   execFileSync(process.execPath, [tsxCli, resolve(repoRoot, 'scripts', 'content-build.ts')], {
     env,
     stdio: 'inherit',
   });
+  validateContentBackgrounds(repoRoot);
   execFileSync(process.execPath, [electronViteCli, 'build'], {
     env,
     stdio: 'inherit',
   });
   execFileSync(process.execPath, [electronBuilderCli, '--win', 'appx'], {
+    env,
+    stdio: 'inherit',
+  });
+  if (!existsSync(artifact)) {
+    throw new Error(`electron-builder did not produce ${artifact}`);
+  }
+  execFileSync(process.execPath, [tsxCli, resolve(repoRoot, 'scripts', 'verify-package.ts')], {
     env,
     stdio: 'inherit',
   });
